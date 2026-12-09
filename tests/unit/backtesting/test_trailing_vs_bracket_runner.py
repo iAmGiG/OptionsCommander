@@ -28,8 +28,10 @@ def runner(monkeypatch, tmp_path):
 def _equities(runner, shifts, variant="moderate"):
     rng = np.random.default_rng(3)
     base = pd.Series(rng.normal(0.0004, 0.01, len(DAYS)), index=DAYS)
+    # Vary each shift across days so the paired return differences have real variance.
+    daily_scale = rng.uniform(0.9, 1.1, len(DAYS))
     return {
-        (variant, mode, cost): 100_000 * (1 + base + shift).cumprod()
+        (variant, mode, cost): 100_000 * (1 + base + shift * daily_scale).cumprod()
         for mode, shift in shifts.items()
         for cost in runner.COSTS_BPS
     }

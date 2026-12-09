@@ -136,11 +136,6 @@ def test_paired_test_gives_none_when_the_series_are_identical():
     assert paired_return_test(r.to_numpy(), r.to_numpy()) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="research_cli.py compares diff.std() to exact 0.0; a constant offset leaves a "
-    "rounding-level std, so t is about 2e16 and p = 0 instead of None",
-)
 def test_paired_test_gives_none_for_a_constant_nonzero_difference():
     r = _returns(11)
 
@@ -280,15 +275,11 @@ def test_regime_difference_accepts_lists_and_pandas_input():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="newey_west_diff does not drop NaN or inf: one NaN return makes t and p NaN, "
-    "which would reach multiple_testing_audit.py silently",
-)
-def test_regime_difference_with_a_nan_return_gives_none_or_a_finite_answer():
-    y = _returns(26, n=60).to_numpy()
-    y[5] = np.nan
+@pytest.mark.parametrize("invalid_return", [np.nan, np.inf, -np.inf])
+def test_regime_difference_excludes_nonfinite_returns_and_their_flags(invalid_return):
+    y = _returns(26, n=60).to_numpy(copy=True)
+    flags = np.arange(60) % 2 == 0
+    y[5] = invalid_return
+    keep = np.arange(60) != 5
 
-    out = newey_west_diff(y, np.arange(60) % 2 == 0)
-
-    assert out is None or np.isfinite(out["t_statistic"])
+    assert newey_west_diff(y, flags) == newey_west_diff(y[keep], flags[keep])

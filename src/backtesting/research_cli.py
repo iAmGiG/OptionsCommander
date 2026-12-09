@@ -34,12 +34,15 @@ def newey_west_diff(returns, is_a, max_lags: Optional[int] = None) -> Optional[d
     ``returns`` holds the returns of the days in either regime, in date order, and ``is_a``
     flags the days in the first regime. Daily returns are autocorrelated and regimes are
     persistent, so the Welch t-test overstates significance. Days outside both regimes are
-    dropped before calling, so gaps between non-adjacent days are ignored (an approximation).
+    dropped before calling. Non-finite returns are also dropped, so gaps between non-adjacent
+    days are ignored (an approximation).
     """
     import statsmodels.api as sm
 
     y = np.asarray(returns, dtype=float)
     flag = np.asarray(is_a, dtype=float)
+    finite = np.isfinite(y)
+    y, flag = y[finite], flag[finite]
     if flag.sum() < 10 or (1 - flag).sum() < 10:
         return None
     lags = max_lags if max_lags is not None else int(np.floor(4 * (len(y) / 100) ** (2 / 9)))
@@ -63,7 +66,8 @@ def paired_return_test(baseline_returns, overlay_returns) -> Optional[dict]:
 
     diff = (pd.Series(overlay_returns) - pd.Series(baseline_returns)).dropna()
     diff = diff[np.isfinite(diff)]
-    if len(diff) < 30 or float(diff.std()) == 0.0:
+    # A constant offset can leave rounding-level variance after subtracting the returns.
+    if len(diff) < 30 or float(diff.std()) < 1e-10:
         return None
     lags = int(np.floor(4 * (len(diff) / 100) ** (2 / 9)))
     fit = sm.OLS(diff.to_numpy(), np.ones(len(diff))).fit(
